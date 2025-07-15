@@ -1,5 +1,6 @@
 package com.hmdp.service.impl;
 
+import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.hmdp.dto.Result;
@@ -7,6 +8,7 @@ import com.hmdp.entity.ShopType;
 import com.hmdp.mapper.ShopTypeMapper;
 import com.hmdp.service.IShopTypeService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -31,17 +33,32 @@ public class ShopTypeServiceImpl extends ServiceImpl<ShopTypeMapper, ShopType> i
 
     @Override
     public Result queryByTypeList() {
-        String shopTypeJson = stringRedisTemplate.opsForValue().get(CACHE_SHOP_TYPE_KEY);
-        if (StrUtil.isNotBlank(shopTypeJson)) {
+        List<String> shopTypeList = stringRedisTemplate.opsForList().range(CACHE_SHOP_TYPE_KEY,0,-1);
+        if (CollectionUtil.isNotEmpty(shopTypeList)) {
             // 如果缓存存在，解析 JSON 为 List<ShopType>
-            List<ShopType> cachedTypeList = JSONUtil.toList(shopTypeJson, ShopType.class);
+            List<ShopType> cachedTypeList = JSONUtil.toList(shopTypeList.get(0),ShopType.class);
             return Result.ok(cachedTypeList);
         }
         List<ShopType> dbTypeList = query().orderByAsc("sort").list();
-        if (dbTypeList == null || dbTypeList.isEmpty()) {
+        if (CollectionUtil.isEmpty(dbTypeList)) {
             return Result.fail("店铺类型不存在！");
         }
-        stringRedisTemplate.opsForList().rightPush(CACHE_SHOP_TYPE_KEY,JSONUtil.toJsonStr(dbTypeList));
+        String jsonStr = JSONUtil.toJsonStr(dbTypeList);
+        stringRedisTemplate.opsForList().leftPushAll(CACHE_SHOP_TYPE_KEY,jsonStr);
+
+
+
+
+        /*String shopType = stringRedisTemplate.opsForValue().get(CACHE_SHOP_TYPE_KEY);
+        if (!StrUtil.isEmpty(shopType)){
+            List<ShopType> types  = JSONUtil.toList(shopType,ShopType.class);
+            return Result.ok(types);
+         }
+        List<ShopType> dbTypeList = query().orderByAsc("sort").list();
+        if (CollectionUtil.isEmpty(dbTypeList)) {
+            return Result.fail("店铺类型不存在！");
+        }
+        stringRedisTemplate.opsForValue().set(CACHE_SHOP_TYPE_KEY,JSONUtil.toJsonStr(dbTypeList));*/
         return Result.ok(dbTypeList);
     }
 }
